@@ -1,0 +1,211 @@
+import { useState } from 'react'
+import { useStore } from '../store'
+import type { Dish, PaymentMethod, Settings } from '../types'
+import { DEFAULT_CATEGORIES, PAYMENT_LABELS, money, uid } from '../data'
+
+const EMPTY_DISH: Omit<Dish, 'id'> = {
+  name: '',
+  nameBn: '',
+  price: 0,
+  category: 'Rice',
+  photo: '',
+  available: true,
+}
+
+export default function Manage() {
+  const store = useStore()
+  const { dishes, categories, tables, settings, orders } = store
+  const [editing, setEditing] = useState<Dish | null>(null)
+  const [showForm, setShowForm] = useState(false)
+  const [form, setForm] = useState<Omit<Dish, 'id'>>(EMPTY_DISH)
+  const [newCategory, setNewCategory] = useState('')
+  const [newTableName, setNewTableName] = useState('')
+  const [newTableSeats, setNewTableSeats] = useState('4')
+  const [draftSettings, setDraftSettings] = useState<Settings>(settings)
+
+  function openAdd() {
+    setEditing(null)
+    setShowForm(true)
+    setForm(EMPTY_DISH)
+  }
+  function openEdit(d: Dish) {
+    setEditing(d)
+    setShowForm(true)
+    setForm({ name: d.name, nameBn: d.nameBn, price: d.price, category: d.category, photo: d.photo, available: d.available })
+  }
+  function saveDish() {
+    if (!form.name.trim() || form.price <= 0) {
+      alert('খাবারের নাম ও দাম দিন')
+      return
+    }
+    if (editing) {
+      store.setDishes(dishes.map((d) => (d.id === editing.id ? { ...d, ...form } : d)))
+    } else {
+      store.setDishes([...dishes, { ...form, id: uid() }])
+    }
+    setEditing(null)
+    setShowForm(false)
+    setForm(EMPTY_DISH)
+  }
+  function deleteDish(id: string) {
+    if (confirm('এই খাবারটি মুছে ফেলবেন?')) {
+      store.setDishes(dishes.filter((d) => d.id !== id))
+    }
+  }
+
+  function addCategory() {
+    const name = newCategory.trim()
+    if (name && !categories.includes(name)) {
+      store.setCategories([...categories, name])
+      setNewCategory('')
+    }
+  }
+  function addTable() {
+    const name = newTableName.trim() || `Table ${tables.length + 1}`
+    store.setTables([...tables, { id: uid(), name, seats: parseInt(newTableSeats) || 4, status: 'free' }])
+    setNewTableName('')
+  }
+
+  function saveSettings() {
+    store.setSettings({ ...draftSettings, vatPercent: Math.max(0, draftSettings.vatPercent) })
+    alert('Settings saved')
+  }
+
+  return (
+    <div>
+      {!store.seeded && (
+        <div className="card" style={{ background: 'var(--brand-soft)' }}>
+          <h2>শুরু করুন</h2>
+          <p className="muted mb">এক ক্লিকে ১০টি বাংলাদেশি খাবার (৫ ক্যাটাগরি) ও ৮টি টেবিল লোড হবে।</p>
+          <button className="btn" onClick={store.loadStarter}>Load starter menu</button>
+        </div>
+      )}
+
+      <div className="card">
+        <div className="row space-between">
+          <h2>Menu Management ({dishes.length})</h2>
+          <button className="btn sm" onClick={openAdd}>+ Add Dish</button>
+        </div>
+        {dishes.length === 0 && <p className="muted">কোনো খাবার নেই।</p>}
+        {dishes.map((d) => (
+          <div className="list-row" key={d.id}>
+            <img src={d.photo} alt={d.name} loading="lazy" />
+            <div className="grow">
+              <div style={{ fontWeight: 700 }}>{d.name} <span className="muted">· {d.nameBn}</span></div>
+              <div className="muted">{d.category} · {money(d.price)}{d.available ? '' : ' · Unavailable'}</div>
+            </div>
+            <button className="btn secondary sm" onClick={() => openEdit(d)}>Edit</button>
+            <button className="btn danger sm" onClick={() => deleteDish(d.id)}>Delete</button>
+          </div>
+        ))}
+      </div>
+
+      {showForm && (
+        <div className="card">
+          <h2>{editing ? `Edit — ${editing.name}` : 'Add New Dish'}</h2>
+          <div className="form-grid">
+            <div>
+              <label className="lbl" htmlFor="d-name">Dish name (English)</label>
+              <input id="d-name" className="field" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Chicken Biryani" />
+            </div>
+            <div>
+              <label className="lbl" htmlFor="d-namebn">নাম (বাংলা)</label>
+              <input id="d-namebn" className="field" value={form.nameBn} onChange={(e) => setForm({ ...form, nameBn: e.target.value })} placeholder="চিকেন বিরিয়ানি" />
+            </div>
+            <div>
+              <label className="lbl" htmlFor="d-price">Price (৳)</label>
+              <input id="d-price" className="field" type="number" min="0" value={form.price || ''} onChange={(e) => setForm({ ...form, price: parseFloat(e.target.value) || 0 })} />
+            </div>
+            <div>
+              <label className="lbl" htmlFor="d-cat">Category</label>
+              <select id="d-cat" className="field" value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}>
+                {categories.map((c) => (<option key={c} value={c}>{c}</option>))}
+              </select>
+            </div>
+            <div className="full">
+              <label className="lbl" htmlFor="d-photo">Photo URL</label>
+              <input id="d-photo" className="field" value={form.photo} onChange={(e) => setForm({ ...form, photo: e.target.value })} placeholder="https://..." />
+            </div>
+            <div className="full">
+              <label className="switch"><span>Available</span><input type="checkbox" checked={form.available} onChange={(e) => setForm({ ...form, available: e.target.checked })} /></label>
+            </div>
+          </div>
+          <div className="row mt">
+            <button className="btn block" onClick={saveDish}>Save Dish</button>
+            <button className="btn secondary block" onClick={() => { setEditing(null); setShowForm(false); setForm(EMPTY_DISH) }}>Cancel</button>
+          </div>
+        </div>
+      )}
+
+      <div className="card">
+        <h2>Categories</h2>
+        <div className="row wrap mb">
+          {categories.map((c) => (
+            <span key={c} className="pill served" style={{ padding: '6px 12px' }}>
+              {c}
+              <button
+                style={{ marginLeft: 6, fontWeight: 800 }}
+                onClick={() => { if (confirm(`"${c}" ক্যাটাগরি মুছবেন?`)) store.setCategories(categories.filter((x) => x !== c)) }}
+                aria-label={`Remove ${c}`}
+              >×</button>
+            </span>
+          ))}
+        </div>
+        <div className="row">
+          <input className="field" value={newCategory} onChange={(e) => setNewCategory(e.target.value)} placeholder="New category name" />
+          <button className="btn" onClick={addCategory}>Add</button>
+        </div>
+        <p className="muted mt">Default: {DEFAULT_CATEGORIES.join(', ')}</p>
+      </div>
+
+      <div className="card">
+        <h2>Tables ({tables.length})</h2>
+        {tables.map((t) => (
+          <div className="list-row" key={t.id}>
+            <div className="grow">
+              <strong>{t.name}</strong> <span className="muted">· {t.seats} seats · {t.status}</span>
+            </div>
+            <button className="btn danger sm" onClick={() => { if (confirm(`${t.name} মুছবেন?`)) store.setTables(tables.filter((x) => x.id !== t.id)) }}>Delete</button>
+          </div>
+        ))}
+        <div className="row mt">
+          <input className="field" value={newTableName} onChange={(e) => setNewTableName(e.target.value)} placeholder={`Table ${tables.length + 1}`} />
+          <input className="field" style={{ maxWidth: 90 }} type="number" min="1" value={newTableSeats} onChange={(e) => setNewTableSeats(e.target.value)} placeholder="Seats" />
+          <button className="btn" onClick={addTable}>Add Table</button>
+        </div>
+      </div>
+
+      <div className="card">
+        <h2>Settings</h2>
+        <label className="lbl" htmlFor="s-name">Restaurant name</label>
+        <input id="s-name" className="field" value={draftSettings.restaurantName} onChange={(e) => setDraftSettings({ ...draftSettings, restaurantName: e.target.value })} />
+        <label className="lbl" htmlFor="s-vat">VAT %</label>
+        <input id="s-vat" className="field" type="number" min="0" value={draftSettings.vatPercent} onChange={(e) => setDraftSettings({ ...draftSettings, vatPercent: parseFloat(e.target.value) || 0 })} />
+        <h3 className="mt">Payment methods</h3>
+        {(['cash', 'bkash', 'nagad', 'card'] as PaymentMethod[]).map((m) => (
+          <label className="switch" key={m}>
+            <span>{PAYMENT_LABELS[m]}</span>
+            <input
+              type="checkbox"
+              checked={draftSettings.payments[m]}
+              onChange={(e) => setDraftSettings({ ...draftSettings, payments: { ...draftSettings.payments, [m]: e.target.checked } })}
+            />
+          </label>
+        ))}
+        <button className="btn block mt" onClick={saveSettings}>Save Settings</button>
+        <p className="muted mt">QR menu address: {window.location.origin}{window.location.pathname}?guest=1&table=1</p>
+      </div>
+
+      <div className="card">
+        <h2>Data</h2>
+        <p className="muted mb">{orders.length} টি অর্ডার সংরক্ষিত আছে (এই ডিভাইসে)। সব ডাটা মুছতে Reset চাপুন।</p>
+        <button
+          className="btn danger block"
+          onClick={() => { if (confirm('সব মেনু, টেবিল ও অর্ডার মুছে ফেলবেন?')) { store.resetAll(); setDraftSettings({ restaurantName: 'My Restaurant', vatPercent: 5, payments: { cash: true, bkash: true, nagad: true, card: true } }) } }}
+        >
+          Reset All Data
+        </button>
+      </div>
+    </div>
+  )
+}

@@ -1,0 +1,17 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+dist-ssr/
+*.tsbuildinfo
+
+# Capacitor native projects (generated locally)
+android/
+ios/
+
+# Logs and editor files
+*.log
+.DS_Store
+.vscode/
+.idea/
