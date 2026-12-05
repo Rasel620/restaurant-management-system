@@ -21,6 +21,7 @@ export default function Receipt({ order, restaurantName }: { order: Order; resta
       <hr />
       <div className="rrow"><span>Subtotal</span><span>{money(order.subtotal)}</span></div>
       {order.discount > 0 && <div className="rrow"><span>Discount</span><span>− {money(order.discount)}</span></div>}
+      {order.pointsRedeemed > 0 && <div className="rrow"><span>Points Redeemed</span><span>{order.pointsRedeemed} pts</span></div>}
       <div className="rrow"><span>VAT</span><span>{money(order.vat)}</span></div>
       <div className="rrow" style={{ fontWeight: 800, fontSize: 15 }}><span>Total</span><span>{money(order.total)}</span></div>
       <hr />

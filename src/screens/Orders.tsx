@@ -28,7 +28,8 @@ export default function Orders() {
   const unpaidCount = todayOrders.filter((o) => !o.paid).length
 
   function collectPayment(order: Order, method: PaymentMethod) {
-    store.updateOrder(order.id, { paid: true, paymentMethod: method })
+    // Marks paid AND credits loyalty points (1 pt per ৳100) to the attached customer.
+    store.collectPayment(order.id, method)
     setPayFor(null)
   }
 
@@ -76,6 +77,12 @@ export default function Orders() {
             <div>
               <strong>Order #{o.id}</strong>{' '}
               <span className="muted">{ORDER_TYPE_LABELS[o.type]}{o.tableId ? ` · ${o.tableId}` : ''}{o.source === 'qr' ? ' · QR' : ''}</span>
+              {o.customerId && (
+                <div className="muted" style={{ fontSize: 12 }}>
+                  👤 {store.customers.find((c) => c.id === o.customerId)?.name ?? 'Customer'}
+                  {o.pointsRedeemed > 0 ? ` · ${o.pointsRedeemed} pts redeemed` : ''}
+                </div>
+              )}
               <div className="muted" style={{ fontSize: 12 }}>{new Date(o.createdAt).toLocaleString('en-GB')}</div>
             </div>
             <div style={{ textAlign: 'right' }}>

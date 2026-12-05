@@ -134,6 +134,8 @@ label.lbl { display: block; font-size: 12px; font-weight: 700; color: var(--mute
 .pill.free { background: var(--green-soft); color: var(--green); }
 .pill.occupied { background: var(--red-soft); color: var(--red); }
 .pill.reserved { background: var(--amber-soft); color: var(--amber); }
+.pill.low { background: var(--red-soft); color: var(--red); }
+.pill.good { background: var(--green-soft); color: var(--green); }
 
 .order-card { background: #fff; border: 1px solid var(--line); border-radius: var(--radius); padding: 12px; margin-bottom: 10px; }
 .order-card .head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }

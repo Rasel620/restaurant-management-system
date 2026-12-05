@@ -46,6 +46,8 @@ export default function GuestMenu({ tableId }: { tableId: string }) {
       paid: false,
       paymentMethod: null,
       source: 'qr',
+      customerId: null,
+      pointsRedeemed: 0,
     })
     setCart([])
     setSent(order.id)

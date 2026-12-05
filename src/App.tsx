@@ -6,15 +6,21 @@ import Kitchen from './screens/Kitchen'
 import Tables from './screens/Tables'
 import GuestMenu from './screens/GuestMenu'
 import Manage from './screens/Manage'
+import Inventory from './screens/Inventory'
+import Customers from './screens/Customers'
+import Staff from './screens/Staff'
 import { money } from './data'
 
-type Tab = 'pos' | 'orders' | 'kitchen' | 'tables' | 'manage'
+type Tab = 'pos' | 'orders' | 'kitchen' | 'tables' | 'stock' | 'customers' | 'staff' | 'manage'
 
 const TABS: { id: Tab; label: string; icon: string }[] = [
   { id: 'pos', label: 'POS', icon: '🧾' },
   { id: 'orders', label: 'Orders', icon: '📋' },
   { id: 'kitchen', label: 'Kitchen', icon: '👨‍🍳' },
   { id: 'tables', label: 'Tables', icon: '🪑' },
+  { id: 'stock', label: 'Stock', icon: '📦' },
+  { id: 'customers', label: 'Customers', icon: '👥' },
+  { id: 'staff', label: 'Staff', icon: '👨‍💼' },
   { id: 'manage', label: 'Manage', icon: '⚙️' },
 ]
 
@@ -32,6 +38,7 @@ export default function App() {
     .filter((o) => o.paid && o.createdAt >= new Date().setHours(0, 0, 0, 0))
     .reduce((s, o) => s + o.total, 0)
   const activeKitchen = store.orders.filter((o) => o.status === 'new' || o.status === 'preparing').length
+  const lowStock = store.ingredients.filter((i) => i.stock <= i.threshold).length
 
   if (guest) {
     return (
@@ -64,6 +71,9 @@ export default function App() {
         {tab === 'orders' && <Orders />}
         {tab === 'kitchen' && <Kitchen />}
         {tab === 'tables' && <Tables />}
+        {tab === 'stock' && <Inventory />}
+        {tab === 'customers' && <Customers />}
+        {tab === 'staff' && <Staff />}
         {tab === 'manage' && <Manage />}
       </main>
 
@@ -73,6 +83,7 @@ export default function App() {
             <span className="ic">{t.icon}</span>
             {t.label}
             {t.id === 'kitchen' && activeKitchen > 0 && <span className="badge">{activeKitchen}</span>}
+            {t.id === 'stock' && lowStock > 0 && <span className="badge">{lowStock}</span>}
           </button>
         ))}
       </nav>

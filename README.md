@@ -12,6 +12,13 @@ A complete digital solution for restaurants, cafés, cloud kitchens, food courts
 - **Orders & Payments** — today's sales summary, Cash / bKash / Nagad / Card breakdown, collect payment per order
 - **Manage** — add/edit/delete dishes, categories, tables, restaurant name, VAT %, payment methods on/off, one-tap starter menu (10 Bangladeshi dishes, 5 categories, 8 tables)
 
+**Phase 2 — Inventory, Recipe, Loyalty & Staff (this release):**
+
+- **Inventory & Stock** — ingredients with unit, stock and low-stock threshold, stock in/out adjustments, low-stock alerts (badge on the Stock tab), and automatic stock deduction when an order is placed
+- **Recipe & Food Cost** — per-dish recipe editor (ingredients + quantity per serving), auto-calculated food cost, selling price vs cost, profit and margin % shown on every dish in Manage
+- **Customer & Loyalty** — customers auto-created/attached at POS by phone number, visit count, total spent, loyalty points (1 point per ৳100 spent, 1 point = ৳1 discount), points redeemable at POS, points credited when payment is collected
+- **Staff & Attendance** — staff list (Chef / Waiter / Cashier / Manager), daily check-in/check-out with time, today's attendance view, monthly summary per staff (present days + total hours)
+
 All data is stored on the device (localStorage) — no backend or account needed. One codebase runs as a website and as an Android app (Capacitor).
 
 ## Tech Stack
@@ -55,5 +62,5 @@ The project uses `base: './'` in `vite.config.ts`, so the `dist/` output works f
 
 ## Roadmap
 
-- Phase 2: Inventory & stock, recipe & food cost, customer & loyalty, staff & attendance
+- Phase 2: Inventory & stock, recipe & food cost, customer & loyalty, staff & attendance ✅ (done)
 - Phase 3: Expense & accounting, sales reports & analytics, multi-branch, WhatsApp & payment integration

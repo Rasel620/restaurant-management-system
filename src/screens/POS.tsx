@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useStore } from '../store'
-import type { CartItem, Order, OrderType } from '../types'
-import { ORDER_TYPE_LABELS, money } from '../data'
+import type { CartItem, Customer, Order, OrderType } from '../types'
+import { ORDER_TYPE_LABELS, POINT_VALUE_TAKA, money, uid } from '../data'
 import Receipt from '../components/Receipt'
 
 export default function POS() {
@@ -14,6 +14,13 @@ export default function POS() {
   const [discountMode, setDiscountMode] = useState<'flat' | 'percent'>('flat')
   const [discountValue, setDiscountValue] = useState('')
   const [receipt, setReceipt] = useState<Order | null>(null)
+  const [customerPhone, setCustomerPhone] = useState('')
+  const [customerName, setCustomerName] = useState('')
+  const [redeemInput, setRedeemInput] = useState('')
+
+  const attachedCustomer: Customer | null =
+    store.customers.find((c) => c.phone === customerPhone.trim()) ?? null
+  const isNewCustomer = customerPhone.trim().length >= 6 && !attachedCustomer
 
   const shown = useMemo(
     () => dishes.filter((d) => (cat === 'All' ? true : d.category === cat)),
@@ -30,8 +37,13 @@ export default function POS() {
     discountMode === 'percent'
       ? Math.min(subtotal, Math.round((subtotal * rawDiscount) / 100))
       : Math.min(subtotal, rawDiscount)
-  const vat = Math.round(((subtotal - discount) * settings.vatPercent) / 100)
-  const total = subtotal - discount + vat
+  // Loyalty: 1 point = ৳1 discount, at most the customer's balance and the bill.
+  const pointsDiscount = attachedCustomer
+    ? Math.min(parseInt(redeemInput) || 0, attachedCustomer.points, Math.max(0, subtotal - discount)) * POINT_VALUE_TAKA
+    : 0
+  const pointsToRedeem = pointsDiscount / POINT_VALUE_TAKA
+  const vat = Math.round(((subtotal - discount - pointsDiscount) * settings.vatPercent) / 100)
+  const total = subtotal - discount - pointsDiscount + vat
 
   function addToCart(dishId: string) {
     setCart((c) => {
@@ -56,18 +68,29 @@ export default function POS() {
       alert('Dine-in এর জন্য টেবিল বেছে নিন')
       return
     }
+    // New customer? Create them from the phone + name and attach to this order.
+    let newCustomerId: string | null = null
+    if (!attachedCustomer && isNewCustomer && customerName.trim()) {
+      newCustomerId = uid()
+      store.setCustomers([
+        ...store.customers,
+        { id: newCustomerId, name: customerName.trim(), phone: customerPhone.trim(), visits: 0, totalSpent: 0, points: 0 },
+      ])
+    }
     const order = store.addOrder({
       type: orderType,
       tableId: orderType === 'dine-in' ? tableId : null,
       items: lines.map((l) => ({ dishId: l.dish.id, name: l.dish.name, price: l.dish.price, qty: l.qty })),
       subtotal,
-      discount,
+      discount: discount + pointsDiscount,
       vat,
       total,
       status: 'new',
       paid: false,
       paymentMethod: null,
       source: 'pos',
+      customerId: attachedCustomer ? attachedCustomer.id : newCustomerId,
+      pointsRedeemed: pointsToRedeem,
     })
     if (orderType === 'dine-in') {
       const t = tables.find((x) => x.id === tableId)
@@ -78,6 +101,9 @@ export default function POS() {
     setCart([])
     setDiscountValue('')
     setTableId('')
+    setCustomerPhone('')
+    setCustomerName('')
+    setRedeemInput('')
     setReceipt(order)
   }
 
@@ -160,6 +186,47 @@ export default function POS() {
           ))}
 
           <div className="mt">
+            <label className="lbl" htmlFor="cust-phone">কাস্টমার (Loyalty) — ফোন নম্বর</label>
+            <input
+              id="cust-phone"
+              className="field"
+              type="tel"
+              value={customerPhone}
+              onChange={(e) => { setCustomerPhone(e.target.value); setRedeemInput('') }}
+              placeholder="01XXXXXXXXX"
+            />
+            {attachedCustomer && (
+              <div className="mt" style={{ fontSize: 14 }}>
+                <strong>{attachedCustomer.name}</strong>{' '}
+                <span className="muted">· {attachedCustomer.visits} বার · মোট {money(attachedCustomer.totalSpent)}</span>
+                <div className="row mt">
+                  <span className="pill served">{attachedCustomer.points} পয়েন্ট আছে</span>
+                  {attachedCustomer.points > 0 && (
+                    <input
+                      className="field"
+                      style={{ maxWidth: 130 }}
+                      type="number"
+                      min="0"
+                      max={attachedCustomer.points}
+                      value={redeemInput}
+                      onChange={(e) => setRedeemInput(e.target.value)}
+                      placeholder="Redeem পয়েন্ট"
+                    />
+                  )}
+                </div>
+                {pointsDiscount > 0 && <div className="muted mt">পয়েন্ট ছাড়: − {money(pointsDiscount)}</div>}
+              </div>
+            )}
+            {isNewCustomer && (
+              <div className="mt">
+                <label className="lbl" htmlFor="cust-name">নতুন কাস্টমার — নাম দিন</label>
+                <input id="cust-name" className="field" value={customerName} onChange={(e) => setCustomerName(e.target.value)} placeholder="কাস্টমারের নাম" />
+                <p className="muted mt">এই ফোন নম্বরে কাস্টমার নেই — নাম দিলে নতুন কাস্টমার তৈরি হবে, পয়েন্ট জমবে।</p>
+              </div>
+            )}
+          </div>
+
+          <div className="mt">
             <div className="row wrap">
               <div className="seg" style={{ flex: 1, minWidth: 130 }}>
                 <button className={discountMode === 'flat' ? 'active' : ''} onClick={() => setDiscountMode('flat')}>Discount ৳</button>
@@ -180,12 +247,13 @@ export default function POS() {
           <div className="mt">
             <div className="sum-row"><span>Subtotal</span><span>{money(subtotal)}</span></div>
             {discount > 0 && <div className="sum-row"><span>Discount</span><span>− {money(discount)}</span></div>}
+            {pointsDiscount > 0 && <div className="sum-row"><span>Points Discount ({pointsToRedeem} pts)</span><span>− {money(pointsDiscount)}</span></div>}
             <div className="sum-row"><span>VAT ({settings.vatPercent}%)</span><span>{money(vat)}</span></div>
             <div className="total-row"><span>Total</span><span>{money(total)}</span></div>
           </div>
 
           <button className="btn block mt" onClick={placeOrder}>Place Order — {money(total)}</button>
-          <button className="btn secondary block mt" onClick={() => { setCart([]); setDiscountValue('') }}>Clear Bill</button>
+          <button className="btn secondary block mt" onClick={() => { setCart([]); setDiscountValue(''); setCustomerPhone(''); setCustomerName(''); setRedeemInput('') }}>Clear Bill</button>
         </div>
       )}
 

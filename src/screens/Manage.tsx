@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useStore } from '../store'
-import type { Dish, PaymentMethod, Settings } from '../types'
-import { DEFAULT_CATEGORIES, PAYMENT_LABELS, money, uid } from '../data'
+import type { Dish, PaymentMethod, RecipeLine, Settings } from '../types'
+import { DEFAULT_CATEGORIES, PAYMENT_LABELS, dishFoodCost, dishMargin, money, uid } from '../data'
 
 const EMPTY_DISH: Omit<Dish, 'id'> = {
   name: '',
@@ -14,10 +14,11 @@ const EMPTY_DISH: Omit<Dish, 'id'> = {
 
 export default function Manage() {
   const store = useStore()
-  const { dishes, categories, tables, settings, orders } = store
+  const { dishes, categories, tables, settings, orders, ingredients, recipes } = store
   const [editing, setEditing] = useState<Dish | null>(null)
   const [showForm, setShowForm] = useState(false)
   const [form, setForm] = useState<Omit<Dish, 'id'>>(EMPTY_DISH)
+  const [recipeLines, setRecipeLines] = useState<RecipeLine[]>([])
   const [newCategory, setNewCategory] = useState('')
   const [newTableName, setNewTableName] = useState('')
   const [newTableSeats, setNewTableSeats] = useState('4')
@@ -27,29 +28,46 @@ export default function Manage() {
     setEditing(null)
     setShowForm(true)
     setForm(EMPTY_DISH)
+    setRecipeLines([])
   }
   function openEdit(d: Dish) {
     setEditing(d)
     setShowForm(true)
     setForm({ name: d.name, nameBn: d.nameBn, price: d.price, category: d.category, photo: d.photo, available: d.available })
+    setRecipeLines(recipes.find((r) => r.dishId === d.id)?.lines.map((l) => ({ ...l })) ?? [])
   }
   function saveDish() {
     if (!form.name.trim() || form.price <= 0) {
       alert('খাবারের নাম ও দাম দিন')
       return
     }
+    const dishId = editing ? editing.id : uid()
     if (editing) {
       store.setDishes(dishes.map((d) => (d.id === editing.id ? { ...d, ...form } : d)))
     } else {
-      store.setDishes([...dishes, { ...form, id: uid() }])
+      store.setDishes([...dishes, { ...form, id: dishId }])
+    }
+    // Save the recipe (used for food cost + auto stock deduction).
+    const cleanLines = recipeLines.filter((l) => l.ingredientId && l.qty > 0)
+    if (cleanLines.length > 0) {
+      const exists = recipes.some((r) => r.dishId === dishId)
+      store.setRecipes(
+        exists
+          ? recipes.map((r) => (r.dishId === dishId ? { ...r, lines: cleanLines } : r))
+          : [...recipes, { dishId, lines: cleanLines }],
+      )
+    } else {
+      store.setRecipes(recipes.filter((r) => r.dishId !== dishId))
     }
     setEditing(null)
     setShowForm(false)
     setForm(EMPTY_DISH)
+    setRecipeLines([])
   }
   function deleteDish(id: string) {
     if (confirm('এই খাবারটি মুছে ফেলবেন?')) {
       store.setDishes(dishes.filter((d) => d.id !== id))
+      store.setRecipes(recipes.filter((r) => r.dishId !== id))
     }
   }
 
@@ -76,7 +94,7 @@ export default function Manage() {
       {!store.seeded && (
         <div className="card" style={{ background: 'var(--brand-soft)' }}>
           <h2>শুরু করুন</h2>
-          <p className="muted mb">এক ক্লিকে ১০টি বাংলাদেশি খাবার (৫ ক্যাটাগরি) ও ৮টি টেবিল লোড হবে।</p>
+          <p className="muted mb">এক ক্লিকে ১০টি বাংলাদেশি খাবার (৫ ক্যাটাগরি), ৮টি টেবিল, ১২টি উপকরণ ও রেসিপি, ৩ জন কাস্টমার ও ৪ জন স্টাফ লোড হবে।</p>
           <button className="btn" onClick={store.loadStarter}>Load starter menu</button>
         </div>
       )}
@@ -87,17 +105,26 @@ export default function Manage() {
           <button className="btn sm" onClick={openAdd}>+ Add Dish</button>
         </div>
         {dishes.length === 0 && <p className="muted">কোনো খাবার নেই।</p>}
-        {dishes.map((d) => (
-          <div className="list-row" key={d.id}>
-            <img src={d.photo} alt={d.name} loading="lazy" />
-            <div className="grow">
-              <div style={{ fontWeight: 700 }}>{d.name} <span className="muted">· {d.nameBn}</span></div>
-              <div className="muted">{d.category} · {money(d.price)}{d.available ? '' : ' · Unavailable'}</div>
+        {dishes.map((d) => {
+          const cost = dishFoodCost(d.id, recipes, ingredients)
+          const margin = dishMargin(d, recipes, ingredients)
+          return (
+            <div className="list-row" key={d.id}>
+              <img src={d.photo} alt={d.name} loading="lazy" />
+              <div className="grow">
+                <div style={{ fontWeight: 700 }}>{d.name} <span className="muted">· {d.nameBn}</span></div>
+                <div className="muted">{d.category} · {money(d.price)}{d.available ? '' : ' · Unavailable'}</div>
+                {cost > 0 ? (
+                  <div className="muted">Food Cost {money(Math.round(cost))} · Profit {money(d.price - Math.round(cost))} · Margin {margin}%</div>
+                ) : (
+                  <div className="muted">রেসিপি নেই — Food Cost হিসাব হয়নি</div>
+                )}
+              </div>
+              <button className="btn secondary sm" onClick={() => openEdit(d)}>Edit</button>
+              <button className="btn danger sm" onClick={() => deleteDish(d.id)}>Delete</button>
             </div>
-            <button className="btn secondary sm" onClick={() => openEdit(d)}>Edit</button>
-            <button className="btn danger sm" onClick={() => deleteDish(d.id)}>Delete</button>
-          </div>
-        ))}
+          )
+        })}
       </div>
 
       {showForm && (
@@ -130,9 +157,59 @@ export default function Manage() {
               <label className="switch"><span>Available</span><input type="checkbox" checked={form.available} onChange={(e) => setForm({ ...form, available: e.target.checked })} /></label>
             </div>
           </div>
+          <div className="mt">
+            <h3>Recipe — Food Cost</h3>
+            <p className="muted mb">১ সার্ভিং-এর জন্য কোন উপকরণ কতটুকু লাগে লিখুন — অর্ডার দিলেই এই পরিমাণ স্টক থেকে কাটবে, আর Food Cost হিসাব হবে।</p>
+            {ingredients.length === 0 && (
+              <p className="muted mb">আগে Inventory-তে উপকরণ যোগ করুন, অথবা "Load starter menu" দিয়ে নমুনা উপকরণ লোড করুন।</p>
+            )}
+            {recipeLines.map((line, idx) => (
+              <div className="row mb" key={idx}>
+                <select
+                  className="field"
+                  value={line.ingredientId}
+                  onChange={(e) => setRecipeLines(recipeLines.map((l, i) => (i === idx ? { ...l, ingredientId: e.target.value } : l)))}
+                >
+                  <option value="">— উপকরণ বাছুন —</option>
+                  {ingredients.map((ing) => (
+                    <option key={ing.id} value={ing.id}>{ing.name} ({ing.unit}) — {money(ing.costPerUnit)}/{ing.unit}</option>
+                  ))}
+                </select>
+                <input
+                  className="field"
+                  style={{ maxWidth: 110 }}
+                  type="number"
+                  min="0"
+                  step="0.001"
+                  value={line.qty || ''}
+                  placeholder="Qty"
+                  onChange={(e) => setRecipeLines(recipeLines.map((l, i) => (i === idx ? { ...l, qty: parseFloat(e.target.value) || 0 } : l)))}
+                />
+                <button className="btn danger sm" onClick={() => setRecipeLines(recipeLines.filter((_, i) => i !== idx))} aria-label="Remove ingredient">×</button>
+              </div>
+            ))}
+            <button className="btn secondary sm" onClick={() => setRecipeLines([...recipeLines, { ingredientId: '', qty: 0 }])}>+ Add Ingredient</button>
+            {recipeLines.length > 0 && (
+              <p className="muted mt">
+                এই রেসিপির Food Cost: {money(Math.round(recipeLines.reduce((s, l) => {
+                  const ing = ingredients.find((i) => i.id === l.ingredientId)
+                  return s + (ing ? ing.costPerUnit * l.qty : 0)
+                }, 0)))}
+                {form.price > 0 && (
+                  <> · Profit: {money(Math.max(0, form.price - Math.round(recipeLines.reduce((s, l) => {
+                    const ing = ingredients.find((i) => i.id === l.ingredientId)
+                    return s + (ing ? ing.costPerUnit * l.qty : 0)
+                  }, 0))))} · Margin: {Math.round(((form.price - recipeLines.reduce((s, l) => {
+                    const ing = ingredients.find((i) => i.id === l.ingredientId)
+                    return s + (ing ? ing.costPerUnit * l.qty : 0)
+                  }, 0)) / form.price) * 100)}%</>
+                )}
+              </p>
+            )}
+          </div>
           <div className="row mt">
             <button className="btn block" onClick={saveDish}>Save Dish</button>
-            <button className="btn secondary block" onClick={() => { setEditing(null); setShowForm(false); setForm(EMPTY_DISH) }}>Cancel</button>
+            <button className="btn secondary block" onClick={() => { setEditing(null); setShowForm(false); setForm(EMPTY_DISH); setRecipeLines([]) }}>Cancel</button>
           </div>
         </div>
       )}
@@ -201,7 +278,7 @@ export default function Manage() {
         <p className="muted mb">{orders.length} টি অর্ডার সংরক্ষিত আছে (এই ডিভাইসে)। সব ডাটা মুছতে Reset চাপুন।</p>
         <button
           className="btn danger block"
-          onClick={() => { if (confirm('সব মেনু, টেবিল ও অর্ডার মুছে ফেলবেন?')) { store.resetAll(); setDraftSettings({ restaurantName: 'My Restaurant', vatPercent: 5, payments: { cash: true, bkash: true, nagad: true, card: true } }) } }}
+          onClick={() => { if (confirm('সব মেনু, টেবিল, অর্ডার, স্টক, কাস্টমার ও স্টাফ মুছে ফেলবেন?')) { store.resetAll(); setDraftSettings({ restaurantName: 'My Restaurant', vatPercent: 5, payments: { cash: true, bkash: true, nagad: true, card: true } }) } }}
         >
           Reset All Data
         </button>
